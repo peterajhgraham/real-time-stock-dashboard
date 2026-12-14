@@ -40,7 +40,7 @@ Treating indicators this way makes their behaviour predictable: SMA introduces a
 Although the dashboard ships with a Yahoo-Finance loader, none of the analysis modules know anything about prices. The exact same pipeline works for:
 
 - **EEG / LFP recordings.** Replace `fetch_stock_data(...)` with an MNE / NWB reader. The Welch PSD becomes a band-power estimator (alpha 8-13 Hz, beta 13-30 Hz, gamma 30+ Hz). The STFT spectrogram is the canonical time-frequency view used in cortical analysis. Bollinger Bands become threshold envelopes for event detection on band-pass-filtered traces.
-- **Neural spike rates.** Bin spike times into a rate signal, feed it in as `Close`. SMA produces the trial-averaged firing-rate envelope; EMA gives an online causal estimate. Autocorrelation surfaces refractoriness and rhythmicity. The HMM regime decoder is structurally identical to the behavioural-state decoders used in the honors-thesis [`neural-representation-explorer`](https://github.com/peterajhgraham) - same generative model, different domain.
+- **Neural spike rates.** Bin spike times into a rate signal, feed it in as `Close`. SMA produces the trial-averaged firing-rate envelope; EMA gives an online causal estimate. Autocorrelation surfaces refractoriness and rhythmicity. The HMM regime decoder is structurally identical to the behavioural-state decoders used in [`neural-representation-explorer`](https://github.com/peterajhgraham/neural-representation-explorer) - same generative model, different domain.
 - **Physiological signals (HRV, EMG, respiration).** RSI's rectify-and-smooth structure is the standard EMG-envelope pipeline. ATR captures rolling amplitude for burst detection. The rolling z-score is the normalisation step before any cross-channel comparison.
 
 **What changes when you swap domains:** the loader, the units on the axes, and the interpretation of dominant frequency peaks.
@@ -80,7 +80,7 @@ real-time-stock-dashboard/
 ```bash
 git clone https://github.com/peterajhgraham/real-time-stock-dashboard.git
 cd real-time-stock-dashboard
-pip3 install -r requirements.txt
+python3 -m pip install -r requirements.txt
 python3 -m streamlit run stock_dashboard.py
 ```
 
