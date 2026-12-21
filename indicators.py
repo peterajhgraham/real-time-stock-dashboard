@@ -70,8 +70,9 @@ def rsi(x: pd.Series, window: int = RSI_WINDOW) -> pd.Series:
     # Wilder smoothing == EMA with alpha = 1/N
     avg_gain = gain.ewm(alpha=1.0 / window, adjust=False).mean()
     avg_loss = loss.ewm(alpha=1.0 / window, adjust=False).mean()
-    rs = avg_gain / avg_loss.replace(0.0, np.nan)
-    return 100.0 - 100.0 / (1.0 + rs)
+    # No losses gives rs = inf and RSI = 100; no movement at all is neutral.
+    rsi_ = 100.0 - 100.0 / (1.0 + avg_gain / avg_loss)
+    return rsi_.mask((avg_gain == 0.0) & (avg_loss == 0.0), 50.0)
 
 
 def bollinger_bands(

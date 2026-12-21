@@ -4,8 +4,8 @@ This module is the explicit bridge between the financial signal-processing
 work in this repository and frequency-domain analysis of neural / EEG data.
 The Welch PSD and STFT spectrogram implemented here are the **same** tools
 used to isolate alpha/beta/gamma bands in cortical recordings - see the
-honors-thesis ``neural-representation-explorer`` pipeline. Only the labels
-on the frequency axis change between domains.
+``honors-thesis`` repository. Only the labels on the frequency axis change
+between domains.
 """
 
 from __future__ import annotations
@@ -16,6 +16,7 @@ from typing import Tuple
 import numpy as np
 import pandas as pd
 from scipy import signal as sps
+from scipy.integrate import trapezoid
 
 from config import PSD_NPERSEG, STFT_NOVERLAP, STFT_NPERSEG, TOP_FREQ_PEAKS
 
@@ -100,8 +101,10 @@ def stft_spectrogram(
     static PSD averages away.
     """
     arr = _detrended(x.to_numpy())
+    if arr.size < 16:  # too short for two overlapping windows
+        return STFTResult(times=np.array([]), freqs=np.array([]), power_db=np.empty((0, 0)))
     if arr.size < nperseg:
-        nperseg = max(8, arr.size // 2)
+        nperseg = arr.size // 2
         noverlap = nperseg // 2
 
     freqs, times, zxx = sps.stft(
@@ -125,4 +128,4 @@ def band_power(psd: PSDResult, lo: float, hi: float) -> float:
     mask = (psd.freqs >= lo) & (psd.freqs <= hi)
     if not np.any(mask):
         return 0.0
-    return float(np.trapz(psd.power[mask], psd.freqs[mask]))
+    return float(trapezoid(psd.power[mask], psd.freqs[mask]))

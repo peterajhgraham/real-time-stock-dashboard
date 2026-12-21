@@ -17,7 +17,6 @@ import pandas as pd
 from scipy import stats as sst
 
 from config import (
-    ANNUALISATION_FACTOR,
     AUTOCORR_MAX_LAG,
     HMM_N_ITER,
     HMM_N_STATES,
@@ -79,7 +78,9 @@ def returns_distribution(close: pd.Series) -> ReturnsDistribution:
     if r.size < 8:
         return ReturnsDistribution(r, 0.0, 0.0, 0.0, 0.0, float("nan"), float("nan"))
     mu, sigma = float(r.mean()), float(r.std(ddof=1))
-    ks_stat, ks_p = sst.kstest(r, "norm", args=(mu, sigma))
+    if sigma == 0:
+        return ReturnsDistribution(r, mu, 0.0, 0.0, 0.0, float("nan"), float("nan"))
+    ks_stat, ks_p = sst.kstest((r - mu) / sigma, "norm")
     return ReturnsDistribution(
         returns=r,
         mu=mu,
@@ -93,12 +94,15 @@ def returns_distribution(close: pd.Series) -> ReturnsDistribution:
 
 def rolling_sharpe(
     close: pd.Series,
+    bars_per_year: float,
     window: int = SHARPE_WINDOW,
-    annualisation: float = ANNUALISATION_FACTOR,
 ) -> pd.Series:
     """Rolling annualised Sharpe ratio of log-returns.
 
     SR_t = sqrt(A) * mean(r_{t-W:t}) / std(r_{t-W:t})
+
+    where A is the number of bars in a year (see ``config.BARS_PER_YEAR``), so
+    the figure means the same thing for daily, weekly and intraday bars.
 
     A signal-to-noise ratio applied to financial returns. Conceptually
     identical to d-prime in psychophysics or SNR estimation in neural
@@ -108,7 +112,7 @@ def rolling_sharpe(
     r = log_returns(close)
     mean = r.rolling(window=window, min_periods=window).mean()
     sd = r.rolling(window=window, min_periods=window).std(ddof=0)
-    return np.sqrt(annualisation) * (mean / sd)
+    return np.sqrt(bars_per_year) * (mean / sd)
 
 
 def drawdown(close: pd.Series) -> pd.Series:
@@ -147,10 +151,13 @@ def fit_regime_hmm(
     assigns every time step to the most likely state. By mean-return
     ordering these correspond to bear / sideways / bull regimes.
 
-    Structurally identical to the behavioural-state decoding used in
-    ``neural-representation-explorer`` - same generative model, different
-    domain. Returns ``None`` if ``hmmlearn`` is not installed or the
-    series is too short to fit.
+    Returns are standardised before fitting: hmmlearn's variance floor and
+    prior assume data of roughly unit scale, and swamp raw returns (~0.01).
+    Means and variances are reported back in log-return units.
+
+    The same model family is used to decode behavioural states from neural
+    recordings. Returns ``None`` if ``hmmlearn`` is not installed or the
+    series is constant or too short to fit.
     """
     try:
         from hmmlearn.hmm import GaussianHMM
@@ -160,6 +167,11 @@ def fit_regime_hmm(
     r = log_returns(close).dropna().to_numpy().reshape(-1, 1)
     if r.shape[0] < max(50, 10 * n_states):
         return None
+
+    centre, scale = r.mean(), r.std()
+    if scale == 0:
+        return None
+    r = (r - centre) / scale
 
     model = GaussianHMM(
         n_components=n_states,
@@ -173,7 +185,7 @@ def fit_regime_hmm(
     except Exception:
         return None
 
-    means = model.means_.flatten()
-    variances = model.covars_.reshape(-1)
+    means = model.means_.flatten() * scale + centre
+    variances = model.covars_.reshape(-1) * scale**2
     ordering = np.argsort(means)        # bear (low mean) ... bull (high mean)
     return RegimeResult(states=states, means=means, variances=variances, ordering=ordering)

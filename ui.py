@@ -119,7 +119,7 @@ def render_macd_panel(data: pd.DataFrame) -> None:
                          name="Histogram", marker_color=PALETTE.histogram, opacity=0.5))
     fig.update_layout(height=260, margin=dict(l=40, r=40, t=30, b=30),
                       title="MACD - bandpass filter (EMA_fast - EMA_slow)")
-    st.plotly_chart(fig, use_container_width=True)
+    st.plotly_chart(fig)
 
 
 def render_volatility_panel(data: pd.DataFrame) -> None:
@@ -129,7 +129,7 @@ def render_volatility_panel(data: pd.DataFrame) -> None:
         fig = px.line(data, x="Datetime", y="ATR",
                       title="Average True Range - rolling volatility envelope")
         fig.update_layout(height=240, margin=dict(l=40, r=40, t=40, b=30))
-        st.plotly_chart(fig, use_container_width=True)
+        st.plotly_chart(fig)
     with col2:
         fig = px.line(data, x="Datetime", y="ZSCORE",
                       title="Rolling z-score - local standardisation")
@@ -137,7 +137,7 @@ def render_volatility_panel(data: pd.DataFrame) -> None:
         fig.add_hline(y=2, line_dash="dot", line_color="red")
         fig.add_hline(y=-2, line_dash="dot", line_color="red")
         fig.update_layout(height=240, margin=dict(l=40, r=40, t=40, b=30))
-        st.plotly_chart(fig, use_container_width=True)
+        st.plotly_chart(fig)
 
 
 def render_obv_panel(data: pd.DataFrame) -> None:
@@ -146,7 +146,7 @@ def render_obv_panel(data: pd.DataFrame) -> None:
     fig = px.line(data, x="Datetime", y="OBV",
                   title="On-Balance Volume - sign-modulated cumulative integrator")
     fig.update_layout(height=240, margin=dict(l=40, r=40, t=40, b=30))
-    st.plotly_chart(fig, use_container_width=True)
+    st.plotly_chart(fig)
 
 
 # ---------------------------------------------------------------------------
@@ -174,7 +174,7 @@ def render_psd_panel(psd: PSDResult) -> None:
         yaxis_type="log",
         height=320, margin=dict(l=40, r=40, t=40, b=40),
     )
-    st.plotly_chart(fig, use_container_width=True)
+    st.plotly_chart(fig)
 
 
 def render_spectrogram_panel(stft: STFTResult) -> None:
@@ -194,7 +194,7 @@ def render_spectrogram_panel(stft: STFTResult) -> None:
         yaxis_title="Frequency (cycles / sample)",
         height=340, margin=dict(l=40, r=40, t=40, b=40),
     )
-    st.plotly_chart(fig, use_container_width=True)
+    st.plotly_chart(fig)
 
 
 # ---------------------------------------------------------------------------
@@ -213,7 +213,7 @@ def render_autocorrelation_panel(ac: pd.Series) -> None:
         xaxis_title="Lag", yaxis_title="rho",
         height=280, margin=dict(l=40, r=40, t=40, b=30),
     )
-    st.plotly_chart(fig, use_container_width=True)
+    st.plotly_chart(fig)
 
 
 def render_returns_distribution_panel(rd: ReturnsDistribution) -> None:
@@ -236,7 +236,7 @@ def render_returns_distribution_panel(rd: ReturnsDistribution) -> None:
         xaxis_title="log-return", yaxis_title="density",
         height=300, margin=dict(l=40, r=40, t=50, b=30),
     )
-    st.plotly_chart(fig, use_container_width=True)
+    st.plotly_chart(fig)
 
 
 def render_sharpe_panel(sharpe: pd.Series, data: pd.DataFrame) -> None:
@@ -245,7 +245,7 @@ def render_sharpe_panel(sharpe: pd.Series, data: pd.DataFrame) -> None:
                   title="Rolling annualised Sharpe ratio")
     fig.add_hline(y=0, line_dash="dot", line_color="grey")
     fig.update_layout(height=260, margin=dict(l=40, r=40, t=40, b=30))
-    st.plotly_chart(fig, use_container_width=True)
+    st.plotly_chart(fig)
 
 
 def render_drawdown_panel(dd: pd.Series, data: pd.DataFrame) -> None:
@@ -254,7 +254,7 @@ def render_drawdown_panel(dd: pd.Series, data: pd.DataFrame) -> None:
                   title="Drawdown from running maximum")
     fig.update_traces(line=dict(color="#d62728"), fillcolor="rgba(214,39,40,0.25)")
     fig.update_layout(height=260, margin=dict(l=40, r=40, t=40, b=30))
-    st.plotly_chart(fig, use_container_width=True)
+    st.plotly_chart(fig)
 
 
 def render_regime_summary(regime: RegimeResult) -> None:
@@ -268,4 +268,4 @@ def render_regime_summary(regime: RegimeResult) -> None:
             "Mean log-return": float(regime.means[s]),
             "Variance": float(regime.variances[s]),
         })
-    st.dataframe(pd.DataFrame(rows), use_container_width=True)
+    st.dataframe(pd.DataFrame(rows))
