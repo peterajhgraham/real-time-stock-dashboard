@@ -114,7 +114,7 @@ show_sharpe = st.sidebar.checkbox("Rolling Sharpe", value=True)
 show_dd = st.sidebar.checkbox("Drawdown", value=True)
 show_regime = st.sidebar.checkbox("HMM regimes (stretch)", value=False)
 
-if st.sidebar.button("Update", help="Fetch the latest prices. They also refresh on their own every minute."):
+if st.sidebar.button("Update", help="Fetch prices now. Otherwise they are reused for up to a minute."):
     fetch_stock_data.clear()
 
 interval = INTERVAL_MAPPING[time_period]
