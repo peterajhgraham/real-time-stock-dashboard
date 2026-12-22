@@ -12,7 +12,7 @@ from __future__ import annotations
 import streamlit as st
 import yfinance as yf
 
-from config import DEFAULT_SYMBOLS, INTERVAL_MAPPING
+from config import BARS_PER_YEAR, DEFAULT_SYMBOLS, INTERVAL_MAPPING
 from indicators import add_all_indicators
 from spectral import power_spectral_density, stft_spectrogram
 from stats import (
@@ -41,6 +41,7 @@ from ui import (
 # ---------------------------------------------------------------------------
 # Data ingestion
 # ---------------------------------------------------------------------------
+@st.cache_data(ttl=60)
 def fetch_stock_data(ticker: str, period: str, interval: str):
     try:
         data = yf.download(ticker, period=period, interval=interval, progress=False)
@@ -55,20 +56,15 @@ def fetch_stock_data(ticker: str, period: str, interval: str):
         return None
 
 
-@st.cache_data(ttl=60)
-def fetch_realtime_data(symbol: str):
-    return fetch_stock_data(symbol, "1d", "1m")
-
-
 def process_data(data):
-    """Localise the timestamp index and flatten it into a column."""
-    if data.index.tzinfo is None:
-        data.index = data.index.tz_localize("UTC")
-    data.index = data.index.tz_convert("US/Eastern")
-    data = data.reset_index()
-    if "Date" in data.columns:
-        data = data.rename(columns={"Date": "Datetime"})
-    return data
+    """Flatten the index into a ``Datetime`` column, showing intraday bars in New York time.
+
+    Daily and longer bars arrive as plain dates with no timezone. They must stay
+    that way: read as midnight UTC, they would land on the previous evening.
+    """
+    if data.index.tz is not None:
+        data.index = data.index.tz_convert("US/Eastern")
+    return data.rename_axis("Datetime").reset_index()
 
 
 def calculate_metrics(data):
@@ -118,105 +114,102 @@ show_sharpe = st.sidebar.checkbox("Rolling Sharpe", value=True)
 show_dd = st.sidebar.checkbox("Drawdown", value=True)
 show_regime = st.sidebar.checkbox("HMM regimes (stretch)", value=False)
 
-run = st.sidebar.button("Update")
+if st.sidebar.button("Update", help="Fetch prices now. Otherwise they are reused for up to a minute."):
+    fetch_stock_data.clear()
 
+interval = INTERVAL_MAPPING[time_period]
+raw = fetch_stock_data(ticker, time_period, interval)
+if raw is not None:
+    data = process_data(raw)
+    data = add_all_indicators(data)
 
-if run:
-    raw = fetch_stock_data(ticker, time_period, INTERVAL_MAPPING[time_period])
-    if raw is not None:
-        data = process_data(raw)
-        data = add_all_indicators(data)
+    last_close, change, pct_change, high, low, volume = calculate_metrics(data)
+    st.metric(
+        label=f"{ticker} last price",
+        value=f"{last_close:.2f} USD",
+        delta=f"{change:.2f} ({pct_change:.2f}%)",
+    )
+    c1, c2, c3 = st.columns(3)
+    c1.metric("High", f"{high:.2f} USD")
+    c2.metric("Low", f"{low:.2f} USD")
+    c3.metric("Volume", f"{volume:,}")
 
-        last_close, change, pct_change, high, low, volume = calculate_metrics(data)
-        st.metric(
-            label=f"{ticker} last price",
-            value=f"{last_close:.2f} USD",
-            delta=f"{change:.2f} ({pct_change:.2f}%)",
-        )
-        c1, c2, c3 = st.columns(3)
-        c1.metric("High", f"{high:.2f} USD")
-        c2.metric("Low", f"{low:.2f} USD")
-        c3.metric("Volume", f"{volume:,}")
+    # ------------------------------------------------------------------
+    # Optional regime decoding -- needed before the main chart for shading
+    # ------------------------------------------------------------------
+    regime = fit_regime_hmm(data["Close"]) if show_regime else None
 
-        # ------------------------------------------------------------------
-        # Optional regime decoding -- needed before the main chart for shading
-        # ------------------------------------------------------------------
-        regime = fit_regime_hmm(data["Close"]) if show_regime else None
+    st.subheader("Price + indicators")
+    st.plotly_chart(build_price_figure(data, chart_type, overlays, regime=regime))
 
-        st.subheader("Price + indicators")
-        st.plotly_chart(
-            build_price_figure(data, chart_type, overlays, regime=regime),
-            use_container_width=True,
-        )
-
-        if show_regime:
-            if regime is None:
-                st.info(
-                    "Regime decoding skipped: install `hmmlearn` or supply a "
-                    "longer window."
-                )
-            else:
-                st.markdown(
-                    "Background bands show HMM-decoded regimes "
-                    "(bear / sideways / bull). Same generative model is used "
-                    "for behavioural-state decoding in neural data."
-                )
-                render_regime_summary(regime)
-
-        # ------------------------------------------------------------------
-        # Indicator panels
-        # ------------------------------------------------------------------
-        if show_macd:
-            render_macd_panel(data)
-        if show_vol:
-            render_volatility_panel(data)
-        if show_obv:
-            render_obv_panel(data)
-
-        # ------------------------------------------------------------------
-        # Spectral analysis -- the bridge to EEG / neural pipelines
-        # ------------------------------------------------------------------
-        if show_psd or show_stft:
-            st.subheader("Spectral analysis")
-            st.caption(
-                "Welch PSD and STFT are the same tools used to detect EEG "
-                "frequency bands (alpha, beta, gamma). Only the meaning of "
-                "the frequency axis changes between domains."
+    if show_regime:
+        if regime is None:
+            st.info(
+                "Regime decoding skipped: install `hmmlearn` or supply a "
+                "longer window."
             )
-        if show_psd:
-            psd = power_spectral_density(data["Close"])
-            render_psd_panel(psd)
-        if show_stft:
-            stft = stft_spectrogram(data["Close"])
-            render_spectrogram_panel(stft)
+        else:
+            st.markdown(
+                "Background bands show HMM-decoded regimes "
+                "(bear / sideways / bull). Same generative model is used "
+                "for behavioural-state decoding in neural data."
+            )
+            render_regime_summary(regime)
 
-        # ------------------------------------------------------------------
-        # Statistical panels
-        # ------------------------------------------------------------------
-        if show_acf:
-            ac = autocorrelation(log_returns(data["Close"]).dropna())
-            render_autocorrelation_panel(ac)
-        if show_dist:
-            rd = returns_distribution(data["Close"])
-            render_returns_distribution_panel(rd)
-        if show_sharpe:
-            render_sharpe_panel(rolling_sharpe(data["Close"]), data)
-        if show_dd:
-            render_drawdown_panel(drawdown(data["Close"]), data)
+    # ------------------------------------------------------------------
+    # Indicator panels
+    # ------------------------------------------------------------------
+    if show_macd:
+        render_macd_panel(data)
+    if show_vol:
+        render_volatility_panel(data)
+    if show_obv:
+        render_obv_panel(data)
 
-        # ------------------------------------------------------------------
-        # Raw tables
-        # ------------------------------------------------------------------
-        with st.expander("Historical samples"):
-            cols = [c for c in ["Datetime", "Open", "High", "Low", "Close", "Volume"]
-                    if c in data.columns]
-            st.dataframe(data[cols])
-        with st.expander("Indicator table"):
-            cols = [c for c in ["Datetime", "SMA", "EMA", "RSI",
-                                "BB_UPPER", "BB_LOWER",
-                                "MACD", "MACD_SIGNAL", "MACD_HIST",
-                                "ATR", "OBV", "ZSCORE"] if c in data.columns]
-            st.dataframe(data[cols])
+    # ------------------------------------------------------------------
+    # Spectral analysis -- the bridge to EEG / neural pipelines
+    # ------------------------------------------------------------------
+    if show_psd or show_stft:
+        st.subheader("Spectral analysis")
+        st.caption(
+            "Welch PSD and STFT are the same tools used to detect EEG "
+            "frequency bands (alpha, beta, gamma). Only the meaning of "
+            "the frequency axis changes between domains."
+        )
+    if show_psd:
+        psd = power_spectral_density(data["Close"])
+        render_psd_panel(psd)
+    if show_stft:
+        stft = stft_spectrogram(data["Close"])
+        render_spectrogram_panel(stft)
+
+    # ------------------------------------------------------------------
+    # Statistical panels
+    # ------------------------------------------------------------------
+    if show_acf:
+        ac = autocorrelation(log_returns(data["Close"]).dropna())
+        render_autocorrelation_panel(ac)
+    if show_dist:
+        rd = returns_distribution(data["Close"])
+        render_returns_distribution_panel(rd)
+    if show_sharpe:
+        render_sharpe_panel(rolling_sharpe(data["Close"], BARS_PER_YEAR[interval]), data)
+    if show_dd:
+        render_drawdown_panel(drawdown(data["Close"]), data)
+
+    # ------------------------------------------------------------------
+    # Raw tables
+    # ------------------------------------------------------------------
+    with st.expander("Historical samples"):
+        cols = [c for c in ["Datetime", "Open", "High", "Low", "Close", "Volume"]
+                if c in data.columns]
+        st.dataframe(data[cols])
+    with st.expander("Indicator table"):
+        cols = [c for c in ["Datetime", "SMA", "EMA", "RSI",
+                            "BB_UPPER", "BB_LOWER",
+                            "MACD", "MACD_SIGNAL", "MACD_HIST",
+                            "ATR", "OBV", "ZSCORE"] if c in data.columns]
+        st.dataframe(data[cols])
 
 
 # ---------------------------------------------------------------------------
@@ -224,7 +217,7 @@ if run:
 # ---------------------------------------------------------------------------
 st.sidebar.header("Live quotes")
 for symbol in DEFAULT_SYMBOLS:
-    rt = fetch_realtime_data(symbol)
+    rt = fetch_stock_data(symbol, "1d", "1m")
     if rt is not None:
         rt = process_data(rt)
         last_price = float(rt["Close"].iloc[-1])

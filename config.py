@@ -38,7 +38,16 @@ TOP_FREQ_PEAKS: int = 5         # Number of dominant peaks to annotate
 # ---------------------------------------------------------------------------
 AUTOCORR_MAX_LAG: int = 20
 SHARPE_WINDOW: int = 30
-ANNUALISATION_FACTOR: float = 252.0   # trading days per year
+# Bars per trading year for each sampling interval, used to annualise the Sharpe ratio.
+# US equity hours: 252 sessions of 6.5 h, which Yahoo returns as 7 hourly bars.
+BARS_PER_YEAR: Dict[str, float] = {
+    "1m": 252 * 390,
+    "5m": 252 * 78,
+    "1h": 252 * 7,
+    "1d": 252,
+    "1wk": 52,
+    "1mo": 12,
+}
 RETURNS_HIST_BINS: int = 50
 
 
